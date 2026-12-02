@@ -18,6 +18,7 @@ from .notice import source_digest
 from .collection import CollectionError
 from .interrupt import RunInterrupted
 from .login import settle_attempt
+from . import notify
 
 ORIGIN = 'https://www.boursedirect.fr'
 CALENDAR = '/priv/new/avis-operes.php'
@@ -206,6 +207,9 @@ def collect(ctx, options, save_download, resolve):
                 raise SourceError('Bourse Direct expected state was not proven')
             page.wait_for_timeout(min(100, remaining(), state_remaining))
 
+    def pace_login():
+        wait_for_request(page, remaining, namespace="bourse-direct-rate", interval=login_interval)
+
     submitted = set()
     period_post = None
     reserved = False
@@ -263,13 +267,19 @@ def collect(ctx, options, save_download, resolve):
                 break
         if not authenticated():
             task = db.get_task(task_id)
-            if task['login_failures'] or task['login_pending_run_id']:
+            if task['login_pending_run_id'] is not None:
                 raise SourceError('Bourse Direct login needs operator verification before another attempt')
-            wait_for_request(page, remaining, namespace="bourse-direct-rate",
-                             interval=login_interval)
-            if not db.reserve_login_attempt(task_id, run_id, 2):
-                raise SourceError('Bourse Direct login budget refused the attempt')
+            if not task['login_failures']:
+                pace_login()
+            # Use the same one-attempt limit for failure, lock and explicit clear.
+            if not db.reserve_login_attempt(task_id, run_id, 1):
+                blocked_task = db.get_task(task_id)
+                if not task['login_locked'] and blocked_task['login_locked']:
+                    notify.notify_login_locked(db, blocked_task)
+                raise SourceError('Bourse Direct login needs operator verification before another attempt')
             reserved = True
+            if task['login_failures']:
+                pace_login()
             password = page.locator('#bd_auth_login_type_password')
             # Direct OTP entry skips the password phase, with the same durable budget.
             otp = page.locator('.code-input.react-code-input input')

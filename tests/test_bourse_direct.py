@@ -16,7 +16,7 @@ from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, NameObject
 import yaml
 
-from billcollector import bourse_direct as source, config, downloads, recipes, runner
+from billcollector import bourse_direct as source, config, downloads, notify, recipes, runner
 from billcollector.db import Database
 from billcollector.variables import DateContext
 
@@ -52,7 +52,7 @@ def lab(tmp_path, monkeypatch):
                            missing_pdf=False, same_date=False, calendar_delay=0, oldest_period=None,
                            statements=[('2025-12', '20251231'), ('2025-11', '20251128')],
                            statement_fault=None, statement_corrected=False, statement_pdfs=[], posts=[],
-                           probe_posts=False)
+                           probe_posts=False, reject_login=False)
     db_path = tmp_path / 'proof.db'
 
     class Portal(BaseHTTPRequestHandler):
@@ -77,6 +77,9 @@ def lab(tmp_path, monkeypatch):
             with sqlite3.connect(db_path) as connection:
                 data.reservations.append(connection.execute('SELECT login_pending_run_id FROM Task').fetchone()[0])
             if self.path == '/hub/auth/login':
+                if data.reject_login:
+                    self.send_error(403)
+                    return
                 self.respond('<div class="code-input react-code-input">'
                              + ''.join(f'<input type="number" data-id="{i}">' for i in range(6))
                              + '''</div><input type="radio" name="devicestate" id="distrusted">
@@ -445,11 +448,43 @@ def test_persisted_uncertain_acquisition_never_replays(lab):
     assert not [r for r in lab.requests if r[0] == 'POST']
 
 
-def test_persisted_login_failure_prevents_a_second_submission(lab):
-    lab.db.update_task(lab.task_id, login_failures=1)
+@pytest.mark.parametrize('previous_failure', [False, True])
+def test_login_recovery_requires_explicit_clear_before_another_submission(lab, monkeypatch, previous_failure):
+    if previous_failure:
+        lab.db.update_task(lab.task_id, login_failures=1, login_failure_limit=2,
+                           login_locked=0, login_pending_run_id=None)
+    lab.reject_login = True
+    options = lab.recipe['services'][0]['steps'][1]['methods'][-1]['arguments'][0]
+    original_timeout = options['timeout_ms']
+    options['timeout_ms'] = 2500
+    gates = []
+    alerts = []
+    monkeypatch.setattr(source, 'wait_for_request', lambda *_args, **kw: gates.append(kw['namespace']))
+    monkeypatch.setattr(notify, 'notify_login_locked',
+                        lambda _db, task, **_kw: alerts.append(task['id']))
+
     (_, aborted, _), rows = lab.run()
     assert aborted and not rows
-    assert not [r for r in lab.requests if r[0] == 'POST']
+    assert [path for method, path in lab.requests if method == 'POST'] == (
+        [] if previous_failure else ['/hub/auth/login']
+    )
+    assert gates == ([] if previous_failure else ['bourse-direct-rate'])
+    assert alerts == [lab.task_id]
+
+    task = lab.db.get_task(lab.task_id)
+    assert (task['login_failures'], task['login_failure_limit'], task['login_locked']) == (1, 1, 1)
+    assert task['login_pending_run_id'] is None
+    assert lab.db.clear_login_lock(lab.task_id)
+
+    lab.requests.clear()
+    lab.reject_login = False
+    options['timeout_ms'] = original_timeout
+    (_, aborted, _), rows = lab.run()
+    assert not aborted and len(rows) == 2
+    assert [path for method, path in lab.requests if method == 'POST'] == [
+        '/hub/auth/login', '/hub/auth/two-factor/validate-totp', '/hub/auth/login-2fa',
+    ]
+    assert lab.db.get_task(lab.task_id)['login_failures'] == 0
 
 
 

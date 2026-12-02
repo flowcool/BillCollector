@@ -1,4 +1,4 @@
-"""Test a local BD image without network or live mounts. Keep the proof container.
+"""Test a local BD image without network or live mounts.
 
 Qualification boundary: synthetic fixtures inject credentials/TOTP and test
 consumers. This does not qualify the daemon's real vault preflight/transport,
@@ -47,6 +47,9 @@ os.environ['PYTEST_DISABLE_PLUGIN_AUTOLOAD'] = '1'
 os.environ['BILLCOLLECTOR_BROWSER_TESTS'] = '1'
 sys.path.insert(0, '/test-deps')
 import pytest
+if sys.argv[1:] == ['--login-recovery-only']:
+    sys.exit(pytest.main([str(root/'tests/test_bourse_direct.py'), '-q',
+                          '-k', 'test_login_recovery_requires_explicit_clear_before_another_submission']))
 code = pytest.main([str(root/'tests/test_bc_login.py'),
                     str(root/'tests/test_bourse_direct.py'),
                     str(root/'tests/test_bc_bourse_direct_boundary.py'),
@@ -81,6 +84,8 @@ def main():
     parser.add_argument('--proof-dir', type=Path, required=True)
     parser.add_argument('--container-name', required=True)
     parser.add_argument('--recipe', type=Path, help='Exact public catalog recipe for paired image qualification')
+    parser.add_argument('--login-recovery-only', action='store_true',
+                        help='Run the packaged login recovery regression and remove its container')
     args = parser.parse_args()
     os.umask(0o077)
     root = args.proof_dir.absolute()
@@ -118,20 +123,41 @@ def main():
                '--security-opt', f'seccomp={engine}/docker/chromium-seccomp.json',
                '--mount', f'type=bind,src={engine}/tests,dst=/checks/tests,readonly',
                '--mount', f'type=bind,src={deps},dst=/test-deps,readonly',
-               '--entrypoint', 'python3', args.image, '-']
+               '--entrypoint', 'python3', image['Id'], '-']
     recipe_hash = None
     if args.recipe is not None:
         recipe = args.recipe.resolve(strict=True)
         recipe_hash = hashlib.sha256(recipe.read_bytes()).hexdigest()
         command[-2:-2] = ['--mount', f'type=bind,src={recipe},dst=/catalog-recipe.yaml,readonly',
                          '--env', 'BC_TEST_BOURSE_DIRECT_RECIPE=/catalog-recipe.yaml']
-    container = subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
+    container_retained = not args.login_recovery_only
+    cidfile = root/'container.id'
+    if container_retained:
+        container = subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
+        command = ['docker', 'start', '-ai', container]
+    else:
+        command[1:2] = ['run', '--rm', '--pull', 'never', '--cidfile', str(cidfile)]
+        command.append('--login-recovery-only')
+        command = ['timeout', '--kill-after=15s', '120s', *command]
     (root/'bootstrap.py').write_text(BOOTSTRAP)
     with (root/'container.log').open('w') as log:
-        result = subprocess.run(['docker', 'start', '-ai', container],
-                                check=False, input=BOOTSTRAP, text=True, stdout=log, stderr=subprocess.STDOUT)
-    state = json.loads(subprocess.run(['docker', 'inspect', container], check=True,
-                                     capture_output=True, text=True).stdout)[0]
+        result = subprocess.run(command, check=False, input=BOOTSTRAP, text=True,
+                                stdout=log, stderr=subprocess.STDOUT)
+    if container_retained:
+        state = json.loads(subprocess.run(['docker', 'inspect', container], check=True,
+                                         capture_output=True, text=True).stdout)[0]
+        image_id = state['Image']
+        exit_code = state['State']['ExitCode']
+        network = state['HostConfig']['NetworkMode']
+    else:
+        container = cidfile.read_text().strip() if cidfile.exists() else None
+        image_id, exit_code, network = image['Id'], result.returncode, 'none'
+        if container:
+            survivors = subprocess.check_output(['docker', 'ps', '-a', '--filter', f'id={container}',
+                                                 '--format', '{{.ID}}'], text=True).splitlines()
+            if survivors:
+                subprocess.run(['docker', 'stop', '--time', '5', container], check=True, timeout=15)
+                raise RuntimeError('The disposable qualification container did not exit')
     hashes = {name: hashlib.sha256((engine/'apps'/name).read_bytes()).hexdigest()
               for name in ('billcollector/archives.py', 'billcollector/collection.py',
                        'billcollector/db.py', 'billcollector/downloads.py',
@@ -142,10 +168,10 @@ def main():
     log_text = (root/'container.log').read_text()
     packaged = next((json.loads(line)['packaged_source_sha256'] for line in log_text.splitlines()
                      if line.startswith('{"packaged_source_sha256"')), None)
-    proof = {'image_id': state['Image'], 'engine_revision': revision, 'container_id': container,
-             'exit_code': state['State']['ExitCode'], 'start_exit_code': result.returncode,
+    proof = {'image_id': image_id, 'engine_revision': revision, 'container_id': container,
+             'exit_code': exit_code, 'start_exit_code': result.returncode,
              'packaged_source_matches_checkout': packaged == hashes,
-             'network': state['HostConfig']['NetworkMode'], 'container_retained': True,
+             'network': network, 'container_retained': container_retained,
              'catalog_recipe_sha256': recipe_hash}
     (root/'result.json').write_text(json.dumps(proof, indent=2))
     print(json.dumps(proof))

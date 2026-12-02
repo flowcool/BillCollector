@@ -153,6 +153,12 @@ budget and single-submission behavior. Each original PDF uses a separate
 instance-wide document timestamp. HTML/calendar requests keep their current
 behavior. A document read does not defer the next permitted login.
 
+A login attempt without session proof blocks further attempts. After checking
+the cause, use **Clear login block** on the idle task to allow one attempt.
+For a task with one earlier failure and no lock, a run that needs to log in
+records the lock before it submits credentials. The same control can then
+allow one attempt.
+
 Lock contention and document waits consume the same bounded run deadline.
 For N notice-only PDFs the pacing component is at most N minus one document
 intervals when starting from an unused document gate; an existing reservation
