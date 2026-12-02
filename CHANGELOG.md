@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Support authenticated ntfy servers through the optional `NTFY_TOKEN`
+  environment variable.
+
 - Integrate [upstream v0.5](https://github.com/s-t-e-f-a-n/BillCollector/releases/tag/v0.5) recipe overlays while preserving fork path validation,
   trusted adapter paths, monthly statements and the fork image publisher.
 

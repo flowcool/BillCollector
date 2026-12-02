@@ -223,6 +223,11 @@ jobs:
             --image billcollector-playwright:ci --engine . \
             --test-filter 'test_login_recovery_requires_explicit_clear or test_combined_full_statement_list' \
             --proof-dir tmp/bourse-direct-recovery --container-name billcollector-bd-image-proof
+      - name: Verify authenticated ntfy notifications in the packaged image
+        shell: bash
+        run: |
+          mkdir -p tmp/ntfy-qualification
+          bash tests/qualify_ntfy_image.sh billcollector-playwright:ci | tee tmp/ntfy-qualification/result.txt
       - name: Retain sandbox and runtime qualification receipts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -233,6 +238,7 @@ jobs:
             tmp/sandbox-regression/
             tmp/bourse-direct-recovery/container.log
             tmp/bourse-direct-recovery/result.json
+            tmp/ntfy-qualification/result.txt
           if-no-files-found: ignore
           retention-days: 14
       - name: Record image vulnerabilities

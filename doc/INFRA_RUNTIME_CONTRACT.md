@@ -176,6 +176,7 @@ provider guide to state the actual coverage rather than claiming a day filter.
 | Settings `document_request_interval_seconds` | Generic document gate interval, 0.1–3600 seconds; default 5. Separate durable timestamp; all waits remain within the run deadline. Other adapters must explicitly opt into these engine primitives. |
 | Settings `ntfy_topic` | Explicit opt-in destination; absent or blank means no notification. |
 | Environment `NTFY_HOST` | Set `http://<HOST_IP>:7979` for the self-hosted receiver. Otherwise the existing default is public `https://ntfy.sh`. |
+| Environment `NTFY_TOKEN` | Optional bearer token for all ntfy sends. Inject it from SOPS when the topic requires authentication. The reference Compose service environment wins over `apps/.env`. Verify token presence and keep its value private. |
 | Environment `BC_RECIPE_EXTRA_DIR` | Unset/empty for this reviewed-catalog integration. If enabled, same-named recipe files shadow the catalog and UI saves target this directory; fork reference Compose sets `/apps/recipes`, so Infra must state its own effective value. |
 | Environment `TZ` | Explicit deployment timezone for cron and run dates. |
 | Environment `BC_DB_FILE`, `BC_DATA_DIR`, `BC_PROFILE_ROOT` | Persistent DB, runtime/journal coordination and browser profile locations; keep stable. |
@@ -219,6 +220,7 @@ artifact, inputs and environment. Do not rerun a live account to fill a doc gap.
 | `tests/qualify_bourse_direct_image.py` | Packaged code and synthetic BD/image checks with no network/live mounts. Fixtures inject credentials and consumers. Does not qualify a real sidecar, provider or Paperless integration. |
 | `tests/run_regression.py` | Legacy batch/mock-portal compatibility. The no-vault mode injects synthetic credentials/timing. Does not qualify daemon onboarding, its task vault lookup or an Infra archive. |
 | `tests/run_sandbox_container.py` | Isolated packaged sandbox/runtime checks. Synthetic fixtures do not qualify real credentials, selectors, consume mounts or Paperless permissions. |
+| `tests/qualify_ntfy_image.sh` | Calls packaged notification functions directly with mock Settings and a fixture token. Checks anonymous refusal and authenticated posting on a disposable ntfy server. The harness injects the environment directly and bypasses daemon orchestration and Compose. Infra verifies the configured receiver, token, ACL and delivery. |
 
 The workspace tools are historical proof sources, not commands to run as part of
 this release. Their output cannot substitute for the daemon-path acceptance above.
@@ -238,7 +240,7 @@ Schema SHA-256 (packaged and mounted):
 DB migrations/backfills and rollback compatibility:
 Task fields/recipe paths/date coverage:
 Required Settings (download_dir, vault overrides, ntfy_topic):
-Required environment (BW_API_URL, BW_API_HOST, NTFY_HOST, TZ, BC_*):
+Required environment (BW_API_URL, BW_API_HOST, NTFY_HOST, NTFY_TOKEN presence, TZ, BC_*):
 Mounts and UID/GID access:
 Contract deltas (or none, with comparison revision):
 Qualification: exact image/recipe/schema, daemon entry point, run ids/results:
