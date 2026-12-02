@@ -445,11 +445,24 @@ def test_persisted_uncertain_acquisition_never_replays(lab):
     assert not [r for r in lab.requests if r[0] == 'POST']
 
 
-def test_persisted_login_failure_prevents_a_second_submission(lab):
-    lab.db.update_task(lab.task_id, login_failures=1)
+def test_persisted_login_failure_requires_explicit_clear_before_one_submission(lab):
+    lab.db.update_task(lab.task_id, login_failures=1, login_failure_limit=2,
+                       login_locked=0, login_pending_run_id=None)
     (_, aborted, _), rows = lab.run()
     assert aborted and not rows
     assert not [r for r in lab.requests if r[0] == 'POST']
+
+    task = lab.db.get_task(lab.task_id)
+    assert (task['login_failures'], task['login_failure_limit'], task['login_locked']) == (1, 1, 1)
+    assert task['login_pending_run_id'] is None
+    assert lab.db.clear_login_lock(lab.task_id)
+
+    (_, aborted, _), rows = lab.run()
+    assert not aborted and len(rows) == 2
+    assert [path for method, path in lab.requests if method == 'POST'] == [
+        '/hub/auth/login', '/hub/auth/two-factor/validate-totp', '/hub/auth/login-2fa',
+    ]
+    assert lab.db.get_task(lab.task_id)['login_failures'] == 0
 
 
 
