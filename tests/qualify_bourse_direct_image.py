@@ -47,9 +47,8 @@ os.environ['PYTEST_DISABLE_PLUGIN_AUTOLOAD'] = '1'
 os.environ['BILLCOLLECTOR_BROWSER_TESTS'] = '1'
 sys.path.insert(0, '/test-deps')
 import pytest
-if sys.argv[1:] == ['--login-recovery-only']:
-    sys.exit(pytest.main([str(root/'tests/test_bourse_direct.py'), '-q',
-                          '-k', 'test_login_recovery_requires_explicit_clear_before_another_submission']))
+if sys.argv[1:]:
+    sys.exit(pytest.main([str(root/'tests/test_bourse_direct.py'), '-q', '-k', sys.argv[1]]))
 code = pytest.main([str(root/'tests/test_bc_login.py'),
                     str(root/'tests/test_bourse_direct.py'),
                     str(root/'tests/test_bc_bourse_direct_boundary.py'),
@@ -84,8 +83,11 @@ def main():
     parser.add_argument('--proof-dir', type=Path, required=True)
     parser.add_argument('--container-name', required=True)
     parser.add_argument('--recipe', type=Path, help='Exact public catalog recipe for paired image qualification')
-    parser.add_argument('--login-recovery-only', action='store_true',
-                        help='Run the packaged login recovery regression and remove its container')
+    focused = parser.add_mutually_exclusive_group()
+    focused.add_argument('--login-recovery-only', dest='test_filter', action='store_const',
+                         const='test_login_recovery_requires_explicit_clear_before_another_submission',
+                         help='Run the packaged login recovery regression and remove its container')
+    focused.add_argument('--test-filter', help='Run matching Bourse Direct tests in a disposable container')
     args = parser.parse_args()
     os.umask(0o077)
     root = args.proof_dir.absolute()
@@ -130,14 +132,14 @@ def main():
         recipe_hash = hashlib.sha256(recipe.read_bytes()).hexdigest()
         command[-2:-2] = ['--mount', f'type=bind,src={recipe},dst=/catalog-recipe.yaml,readonly',
                          '--env', 'BC_TEST_BOURSE_DIRECT_RECIPE=/catalog-recipe.yaml']
-    container_retained = not args.login_recovery_only
+    container_retained = args.test_filter is None
     cidfile = root/'container.id'
     if container_retained:
         container = subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
         command = ['docker', 'start', '-ai', container]
     else:
         command[1:2] = ['run', '--rm', '--pull', 'never', '--cidfile', str(cidfile)]
-        command.append('--login-recovery-only')
+        command.append(args.test_filter)
         command = ['timeout', '--kill-after=15s', '120s', *command]
     (root/'bootstrap.py').write_text(BOOTSTRAP)
     with (root/'container.log').open('w') as log:
@@ -172,7 +174,7 @@ def main():
              'exit_code': exit_code, 'start_exit_code': result.returncode,
              'packaged_source_matches_checkout': packaged == hashes,
              'network': network, 'container_retained': container_retained,
-             'catalog_recipe_sha256': recipe_hash}
+             'catalog_recipe_sha256': recipe_hash, 'test_filter': args.test_filter}
     (root/'result.json').write_text(json.dumps(proof, indent=2))
     print(json.dumps(proof))
     if result.returncode or proof['exit_code'] or packaged != hashes:

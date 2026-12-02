@@ -5,12 +5,13 @@ keeps account/family/date identity and compares conservative PDF revisions.
 """
 import hashlib
 import re
-from urllib.parse import parse_qs, urljoin, urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from . import bourse_direct as source
 from .notice import source_digest
 from .throttle import request_interval
 
+LANDING = '/fr/page/releves'
 PAGE = '/priv/new/releves.php'
 POLICY = {'query_parameters': ['nc', 'type', 'dt']}
 MONTHS = ('janvier', 'février', 'mars', 'avril', 'mai', 'juin',
@@ -63,16 +64,23 @@ def _inventory(frame, account, kind, notice_account):
     return document, list(zip(parsed, values)), _period(selected_periods[0]['text'])
 
 
+def _is_source_page(url, path):
+    parts = urlsplit(url)
+    return parts.scheme + '://' + parts.netloc == source.ORIGIN and parts.path == path
+
+
 def collect_statements(ctx, options, notice_account, notice_count, save_download,
                        remaining, wait, arm_post, pending_key, completed):
     page, context = ctx.page, ctx.context
-    link = page.locator('a[href="/fr/page/releves"]')
-    if not link.count():
-        raise source.SourceError('Bourse Direct statement navigation is unavailable')
-    page.goto(urljoin(page.url, link.first.get_attribute('href')),
-              wait_until='domcontentloaded', timeout=min(30000, remaining()))
-    wait(lambda: len([f for f in page.frames if urlsplit(f.url).path == PAGE]) == 1)
-    frame = [f for f in page.frames if urlsplit(f.url).path == PAGE][0]
+    page.goto(source.ORIGIN + LANDING, wait_until='domcontentloaded', timeout=min(30000, remaining()))
+    if not _is_source_page(page.url, LANDING):
+        raise source.SourceError('Bourse Direct statement page target is not proven')
+
+    def statement_frames():
+        return [frame for frame in page.frames if _is_source_page(frame.url, PAGE)]
+
+    wait(lambda: len(statement_frames()) == 1)
+    frame = statement_frames()[0]
     frame.locator('select#nc').wait_for(timeout=min(15000, remaining()))
     selected = source._account(source.Document(frame.content()), options['account_type'])
     if _label(selected['text']) != _label(notice_account['text']):
