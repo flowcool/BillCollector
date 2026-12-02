@@ -215,13 +215,14 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: apps/requirements-dev.txt
-      - name: Verify Bourse Direct login recovery in the packaged image
+      - name: Verify Bourse Direct recovery in the packaged image
         run: |
           python3 -m venv "$RUNNER_TEMP/qualification-venv"
           "$RUNNER_TEMP/qualification-venv/bin/python" -m pip install -r apps/requirements-dev.txt
           "$RUNNER_TEMP/qualification-venv/bin/python" tests/qualify_bourse_direct_image.py \
-            --image billcollector-playwright:ci --engine . --login-recovery-only \
-            --proof-dir tmp/bourse-direct-login-recovery --container-name billcollector-bd-image-proof
+            --image billcollector-playwright:ci --engine . \
+            --test-filter 'test_login_recovery_requires_explicit_clear or test_combined_full_statement_list' \
+            --proof-dir tmp/bourse-direct-recovery --container-name billcollector-bd-image-proof
       - name: Retain sandbox and runtime qualification receipts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -230,8 +231,8 @@ jobs:
           path: |
             tmp/sandbox-active/
             tmp/sandbox-regression/
-            tmp/bourse-direct-login-recovery/container.log
-            tmp/bourse-direct-login-recovery/result.json
+            tmp/bourse-direct-recovery/container.log
+            tmp/bourse-direct-recovery/result.json
           if-no-files-found: ignore
           retention-days: 14
       - name: Record image vulnerabilities

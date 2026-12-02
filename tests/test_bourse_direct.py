@@ -112,11 +112,19 @@ def lab(tmp_path, monkeypatch):
                 data.refused.append(parsed.path)
                 self.send_error(403)
                 return
+            if parsed.path == '/fr/page/releves' and data.statement_fault == 'landing_redirect':
+                self.send_response(302)
+                self.send_header('Location', '/fr/page/releves-other')
+                self.end_headers()
+                return
+            if parsed.path == '/fr/page/releves-other':
+                self.respond('<iframe src="/priv/new/releves.php"></iframe>')
+                return
             if parsed.path in {'/fr/login', '/fr/page/inventaire', '/fr/page/avis-operes', '/fr/page/releves'}:
-                frame = ('<iframe src="/priv/new/avis-operes.php?nc=1&tr=RO&month=1&year=2026"></iframe>'
-                         if parsed.path == '/fr/page/avis-operes' else '')
-                if parsed.path == '/fr/page/releves':
-                    frame = '<iframe src="/priv/new/releves.php"></iframe>'
+                if parsed.path == '/fr/page/avis-operes':
+                    self.respond('<iframe src="/priv/new/avis-operes.php?nc=1&tr=RO&month=1&year=2026"></iframe>')
+                    return
+                frame = '<iframe src="/priv/new/releves.php"></iframe>' if parsed.path == '/fr/page/releves' else ''
                 self.respond(3 * '<nav hidden><a href="/fr/deconnexion">Logout</a><a href="/fr/page/avis-operes">Notices</a><a href="/fr/page/releves">Statements</a></nav>' + frame)
             elif parsed.path == '/priv/new/releves.php':
                 self.statements(query)
@@ -354,7 +362,7 @@ def test_full_offered_statement_list_is_independent_of_notice_date_window(lab):
     assert {q['dt'][0] for q, _ in lab.statement_pdfs} == {dt for _, dt in lab.statements}
 
 
-@pytest.mark.parametrize('fault', ['account_label', 'form_account', 'ambiguous_period',
+@pytest.mark.parametrize('fault', ['landing_redirect', 'account_label', 'form_account', 'ambiguous_period',
                                   'wrong_family', 'wrong_period', 'pdf_account',
                                   'pdf_family', 'pdf_ambiguous', 'stalled', 'get_period'])
 def test_statement_source_drift_never_reads_unproven_original(lab, fault):
