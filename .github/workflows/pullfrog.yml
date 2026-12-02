@@ -47,6 +47,6 @@ jobs:
           fetch-depth: 1
       - name: Run agent
         if: steps.scope.outputs.review == 'true'
-        uses: pullfrog/pullfrog@e78ef9012f375d522bd40efe9e9357cb81eae1a1 # deployed on flowcool/ghostfolio-ibkr-sync
+        uses: pullfrog/pullfrog@3207e8e5d5908a538e44a1ccf36ef9e14002e400 # deployed on flowcool/ghostfolio-ibkr-sync
         with:
           prompt: ${{ inputs.prompt }}
