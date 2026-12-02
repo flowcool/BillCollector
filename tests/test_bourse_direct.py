@@ -52,7 +52,7 @@ def lab(tmp_path, monkeypatch):
                            missing_pdf=False, same_date=False, calendar_delay=0, oldest_period=None,
                            statements=[('2025-12', '20251231'), ('2025-11', '20251128')],
                            statement_fault=None, statement_corrected=False, statement_pdfs=[], posts=[],
-                           probe_posts=False, reject_login=False)
+                           probe_posts=False, reject_login=False, redirect_statement_frame=False)
     db_path = tmp_path / 'proof.db'
 
     class Portal(BaseHTTPRequestHandler):
@@ -127,6 +127,11 @@ def lab(tmp_path, monkeypatch):
                 frame = '<iframe src="/priv/new/releves.php"></iframe>' if parsed.path == '/fr/page/releves' else ''
                 self.respond(3 * '<nav hidden><a href="/fr/deconnexion">Logout</a><a href="/fr/page/avis-operes">Notices</a><a href="/fr/page/releves">Statements</a></nav>' + frame)
             elif parsed.path == '/priv/new/releves.php':
+                if data.redirect_statement_frame and not query:
+                    self.send_response(302)
+                    self.send_header('Location', '/priv/new/releves.php?nc=9')
+                    self.end_headers()
+                    return
                 self.statements(query)
             elif parsed.path == '/priv/new/releveCompte.php':
                 if query.get('pdf') == ['1']:
@@ -311,8 +316,9 @@ def test_combined_full_statement_list_and_repeat_preserve_notice_bytes(lab):
     for row, (_, body) in zip(statements, lab.statement_pdfs):
         assert Path(row['saved_path']).read_bytes() == body
     assert len(lab.seen) == 4
+    lab.redirect_statement_frame = True
     (_, aborted, _), rows = lab.run()
-    assert not aborted and all(r['duplicate_of_id'] is not None for r in rows)
+    assert not aborted and len(rows) == 4 and all(r['duplicate_of_id'] is not None for r in rows)
     assert len(lab.seen) == 4
     assert len([path for path, _ in lab.posts if path in source.AUTH]) == 3
     assert all(path in source.AUTH or path.rstrip('?') == '/priv/new/releves.php' for path, _ in lab.posts)

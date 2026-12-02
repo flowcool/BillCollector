@@ -64,16 +64,20 @@ def _inventory(frame, account, kind, notice_account):
     return document, list(zip(parsed, values)), _period(selected_periods[0]['text'])
 
 
+def _is_source_page(url, path):
+    parts = urlsplit(url)
+    return parts.scheme + '://' + parts.netloc == source.ORIGIN and parts.path == path
+
+
 def collect_statements(ctx, options, notice_account, notice_count, save_download,
                        remaining, wait, arm_post, pending_key, completed):
     page, context = ctx.page, ctx.context
-    landing = source.ORIGIN + LANDING
-    page.goto(landing, wait_until='domcontentloaded', timeout=min(30000, remaining()))
-    if page.url != landing:
+    page.goto(source.ORIGIN + LANDING, wait_until='domcontentloaded', timeout=min(30000, remaining()))
+    if not _is_source_page(page.url, LANDING):
         raise source.SourceError('Bourse Direct statement page target is not proven')
 
     def statement_frames():
-        return [frame for frame in page.frames if frame.url == source.ORIGIN + PAGE]
+        return [frame for frame in page.frames if _is_source_page(frame.url, PAGE)]
 
     wait(lambda: len(statement_frames()) == 1)
     frame = statement_frames()[0]

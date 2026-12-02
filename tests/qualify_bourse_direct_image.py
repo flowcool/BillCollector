@@ -174,7 +174,7 @@ def main():
              'exit_code': exit_code, 'start_exit_code': result.returncode,
              'packaged_source_matches_checkout': packaged == hashes,
              'network': network, 'container_retained': container_retained,
-             'catalog_recipe_sha256': recipe_hash}
+             'catalog_recipe_sha256': recipe_hash, 'test_filter': args.test_filter}
     (root/'result.json').write_text(json.dumps(proof, indent=2))
     print(json.dumps(proof))
     if result.returncode or proof['exit_code'] or packaged != hashes:

@@ -97,7 +97,7 @@ The default is `false`. Keep the step's existing notice identity:
 actions keep their existing identity policy. No new task or login is needed.
 
 After notices, the same source transaction opens `/fr/page/releves` directly.
-It checks the page URL and its same-origin `/priv/new/releves.php` frame.
+It checks the page origin and path, and the same-origin `/priv/new/releves.php` frame.
 It compares the complete selected-account label with the notice account label.
 The numeric `nc` values may differ. A missing or different label stops collection.
 The engine reads every offered monthly period on each run, in both collection
