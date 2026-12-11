@@ -148,8 +148,26 @@ class NotifyRunResultTests(unittest.TestCase):
                 self.assertTrue(notify.notify_run_result(self.db, result))
                 post.assert_called_once_with(
                     "http://ntfy.test:7979/bc-topic", data=message.encode("utf-8"),
-                    headers={"Title": "BillCollector: run needs attention", "Priority": "4",
-                             "Tags": "warning"}, timeout=notify.NTFY_TIMEOUT)
+                    headers=(
+                        {"Title": "BillCollector: run succeeded", "Priority": "3",
+                         "Tags": "white_check_mark"} if result == "success" else
+                        {"Title": "BillCollector: run needs attention", "Priority": "4",
+                         "Tags": "warning"}
+                    ), timeout=notify.NTFY_TIMEOUT)
+
+    def test_dispatched_success_uses_normal_priority(self):
+        queued = mock.Mock(return_value=True)
+        with mock.patch.object(notify.requests, "post",
+                               return_value=mock.Mock(status_code=200)) as post:
+            self.assertTrue(notify.notify_run_result(self.db, "success", dispatch=queued))
+            post.assert_not_called()
+            worker, *args = queued.call_args.args
+            self.assertTrue(worker(*args))
+        post.assert_called_once()
+        self.assertEqual(post.call_args.kwargs["headers"], {
+            "Title": "BillCollector: run succeeded", "Priority": "3",
+            "Tags": "white_check_mark",
+        })
 
     def test_absent_or_blank_topic_never_dispatches(self):
         for topic in (None, "", "  "):
