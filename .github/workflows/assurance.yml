@@ -99,13 +99,13 @@ jobs:
           git archive HEAD | tar -x -C "$work"
           (
             cd "$work"
-            HOME="$work/home" python -m pytest -q --durations=10 "${slow[@]}"
-          ) >"$work/browser.log" 2>&1 &
+            HOME="$work/home" python -u -m pytest -v --durations=10 "${slow[@]}" 2>&1 |
+              sed -u 's/^/[browser] /'
+          ) &
           pid=$!
           status=0
           python -m pytest tests/ -q --durations=10 "${ignore[@]}" || status=$?
           wait "$pid" || status=$?
-          cat "$work/browser.log"
           exit "$status"
       - name: Run isolated mock portal regression
         run: |
