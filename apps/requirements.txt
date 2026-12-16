@@ -43,7 +43,7 @@ Pygments==2.21.0
 python-dotenv==1.2.4
 python-engineio==4.15.3
 python-multipart==0.0.34
-python-socketio==5.19.0
+python-socketio==5.19.1
 PyYAML==6.0.4
 referencing==0.37.0
 requests==2.34.2
