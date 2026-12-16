@@ -12,8 +12,6 @@ FROM base AS runtime
 ARG TARGETARCH
 ARG APP_UID=1000
 ARG APP_GID=1000
-ARG VERSION=dev
-ARG SOURCE=https://github.com/s-t-e-f-a-n/BillCollector
 
 # Leave TZ to runtime configuration; the daemon defaults to UTC when absent.
 ENV HOME="/home/billcollector" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
@@ -89,6 +87,8 @@ VOLUME ["/apps/Downloads"]
 # Image metadata. Kept after the final COPY/chown/USER so a per-tag VERSION
 # build arg invalidates only this layer, never the pip/playwright/app layers
 # (BuildKit cache reuse).
+ARG VERSION=dev
+ARG SOURCE=https://github.com/s-t-e-f-a-n/BillCollector
 LABEL org.opencontainers.image.title="BillCollector" \
     org.opencontainers.image.description="Collect documents from web portals using Playwright recipes" \
     org.opencontainers.image.source="${SOURCE}" \
