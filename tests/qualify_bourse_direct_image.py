@@ -28,13 +28,16 @@ for name, relative in {'BC_DATA_DIR':'data', 'BC_DB_DIR':'db', 'BC_DB_FILE':'db/
 from billcollector import bourse_direct, config, downloads, notice, runner
 import pypdf
 assert os.getuid() == 1003 and os.getgid() == 1000
-assert pypdf.__version__ == '6.21.4'
+pins = Path('/apps/requirements.txt').read_text().splitlines()
+# Compare the same PDF bytes with both parsers before changing this version.
+if pypdf.__version__ != '7.3.1' or f'pypdf=={pypdf.__version__}' not in pins:
+    raise RuntimeError(f'Unqualified pdf-graph-v1 parser or missing pin: {pypdf.__version__}')
 shutil.copytree('/checks/tests', root/'tests')
 shutil.copytree('/apps/recipes_playwright', root/'apps/recipes_playwright')
 # Stub runner subprocesses resolve packaged modules through the fixture layout.
 (root/'apps/billcollector').symlink_to('/apps/billcollector', target_is_directory=True)
 hashes = {name: hashlib.sha256((Path('/apps')/name).read_bytes()).hexdigest()
-          for name in ('billcollector/archives.py', 'billcollector/collection.py',
+          for name in ('requirements.txt', 'billcollector/archives.py', 'billcollector/collection.py',
                        'billcollector/db.py', 'billcollector/downloads.py',
                        'billcollector/runner.py', 'billcollector/notify.py',
                        'billcollector/orchestrator.py', 'billcollector/bourse_direct.py', 'billcollector/bourse_direct_boundary.py',
@@ -161,7 +164,7 @@ def main():
                 subprocess.run(['docker', 'stop', '--time', '5', container], check=True, timeout=15)
                 raise RuntimeError('The disposable qualification container did not exit')
     hashes = {name: hashlib.sha256((engine/'apps'/name).read_bytes()).hexdigest()
-              for name in ('billcollector/archives.py', 'billcollector/collection.py',
+              for name in ('requirements.txt', 'billcollector/archives.py', 'billcollector/collection.py',
                        'billcollector/db.py', 'billcollector/downloads.py',
                        'billcollector/runner.py', 'billcollector/notify.py',
                        'billcollector/orchestrator.py', 'billcollector/bourse_direct.py', 'billcollector/bourse_direct_boundary.py',

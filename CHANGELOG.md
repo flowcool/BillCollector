@@ -38,6 +38,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Update NiceGUI to 4.2.0 and Playwright to 1.66.0. Pin the new HTTP and
+  JSON dependencies. Remove orjson, httpx, httpcore and the obsolete pyee
+  dependency and Dependabot exclusion. Install libatomic1 before the browser
+  setup and refresh the Ubuntu glibc and D-Bus packages.
+- Qualify pypdf 7.3.1 against 6.21.4 for `pdf-graph-v1`. Check the qualified
+  parser version and compare the packaged dependency file with the checkout.
+
 - Qualify NiceGUI 3.19.0, anyio 4.16.0, pyee 14.0.0 and current Socket.IO,
   multipart and async-test patch releases. The image and CI use Python 3.12,
   which satisfies pyee 14. Keep the Playwright upper bound below pyee 15.

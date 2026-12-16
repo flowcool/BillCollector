@@ -4,10 +4,9 @@ Dependabot groups weekly Python and GitHub Actions updates. Security alerts and
 security-update pull requests are enabled in repository settings. Merges remain
 manual; merging a validated dependency update publishes a commit-tagged image.
 
-Playwright 1.64.1 requires `pyee>=13,<15`. Dependabot excludes `pyee>=15`
-until the Playwright dependency bound changes. The runtime keeps an exact pin.
-The qualified `pyee==14.0.0` pin requires Python 3.12 or newer. The Docker
-image and assurance workflow both use Python 3.12.
+The Docker image and assurance workflow both use Python 3.12. Keep runtime
+dependencies pinned, including transitive dependencies. The Python audit
+checks only packages listed in `apps/requirements.txt`.
 
 The Playwright assurance workflow runs on pull requests, maintained-branch pushes,
 release tags, manual dispatch and a weekly schedule. It checks unit tests, a
@@ -31,8 +30,8 @@ or query the vulnerability database again. Scanner success does not establish
 that an application is vulnerability-free.
 
 Release-tag pushes, pushes to the default branch, and opted-in manual requests
-from the default branch can publish. Default-branch pushes publish only the
-`sha-<short>` tag. No floating tag is published. The publishing job waits for every validation job and verifies that the
+from the default branch can publish. Default-branch pushes publish the
+`sha-<short>` tag. Only the current default-branch tip can move `latest`. The publishing job waits for every validation job and verifies that the
 commit is already integrated into the default branch. It publishes the exact
 scanned image through a one-day internal workflow artifact, without rebuilding.
 The artifact uses compression level 1. This reduces transfer size for uncompressed
