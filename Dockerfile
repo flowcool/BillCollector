@@ -28,7 +28,8 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/apps/browser
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN if [[ "${TARGETARCH:-amd64}" != "amd64" ]]; then \
         echo "BillCollector image builds for linux/amd64 only" >&2; exit 1; \
-    fi && apt-get update && apt-get install -y --no-install-recommends python3 python3-pip
+    fi && apt-get update && apt-get install -y --no-install-recommends python3 python3-pip \
+    libatomic1 libc6 libc-bin
 
 # Install the Python dependencies and the browser BEFORE the application
 # code: BuildKit reuses every layer whose inputs and stage environment are
@@ -44,6 +45,7 @@ RUN python3 -m playwright install --with-deps chromium ffmpeg
 # x11vnc + websockify/noVNC live view, and git for recipe auto-commits)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     apt libapt-pkg6.0t64 \
+    dbus dbus-bin dbus-daemon dbus-session-bus-common dbus-system-bus-common dbus-user-session \
     fonts-liberation fonts-dejavu-core fonts-dejavu-mono git libbrotli1 libcares2 libpcre2-8-0 zlib1g \
     libasound2t64 libatk-bridge2.0-0 libatk1.0-0 libatspi2.0-0 \
     libcairo2 libcups2 libdbus-1-3 libdrm2 libegl1 libgbm1 libglib2.0-0 \
