@@ -85,7 +85,28 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - name: Permit sandbox namespaces on the disposable Ubuntu runner
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: LC_ALL=C python -m pytest tests/ -q
+      - name: Run pytest in two isolated groups
+        shell: bash
+        run: |
+          set -eo pipefail
+          export LC_ALL=C
+          # Keep the slow browser fixtures in a separate checkout and home.
+          slow=(tests/test_bourse_direct.py tests/test_bc_login.py)
+          ignore=()
+          for file in "${slow[@]}"; do ignore+=("--ignore=$file"); done
+          work=$(mktemp -d "$RUNNER_TEMP/pytest.XXXXXX")
+          mkdir "$work/home"
+          git archive HEAD | tar -x -C "$work"
+          (
+            cd "$work"
+            HOME="$work/home" python -m pytest -q --durations=10 "${slow[@]}"
+          ) >"$work/browser.log" 2>&1 &
+          pid=$!
+          status=0
+          python -m pytest tests/ -q --durations=10 "${ignore[@]}" || status=$?
+          wait "$pid" || status=$?
+          cat "$work/browser.log"
+          exit "$status"
       - name: Run isolated mock portal regression
         run: |
           python - <<'PYTHON'
