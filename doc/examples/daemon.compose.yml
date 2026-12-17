@@ -1,0 +1,42 @@
+services:
+  billcollector:
+    image: ghcr.io/flowcool/billcollector-playwright@sha256:06cd86f5d72c6f20362d00da3bf65871349a909b4340698bdd719c08df625249
+    platform: linux/amd64
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    init: true
+    restart: unless-stopped
+    shm_size: 256m
+    security_opt:
+      - seccomp=./docker/chromium-seccomp.json
+    command: ["python3", "-m", "billcollector", "serve"]
+    environment:
+      TZ: ${TZ:-UTC}
+      HOME: /home/billcollector
+      BC_UI_HOST: "0.0.0.0"
+      BC_UI_PASSWORD: ${BC_UI_PASSWORD:-}
+      BC_NOVNC_PATH: /browser
+      BC_RECIPE_EXTRA_DIR: /apps/recipes
+      BW_API_URL: ${BW_API_URL:-http://bitwarden-cli:8087}
+      BW_API_HOST: ${BW_API_HOST:-127.0.0.1:8087}
+    volumes:
+      - ./state/db:/apps/db
+      - ./state/data:/apps/data
+      - ./state/profiles:/apps/browser/profiles
+      - ./state/downloads:/apps/Downloads
+      - ./state/recipes:/apps/recipes
+      - ./state/home:/home/billcollector
+      - ./config/bc_default.ini:/apps/bc_default.ini:ro
+      - ./config/bc_test.ini:/apps/bc_test.ini:ro
+    networks:
+      - private
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/_alive', timeout=5)"]
+      interval: 5s
+      timeout: 6s
+      retries: 5
+      start_period: 30s
+
+networks:
+  private:
+    external: true
+    name: ${BC_NETWORK:-billcollector-private}
