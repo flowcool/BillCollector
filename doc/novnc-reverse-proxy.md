@@ -6,6 +6,8 @@ reverse proxy on the UI origin. The generated iframe uses
 strip `/browser` and forward HTTP and WebSocket traffic to port 6080.
 
 Set `display_count=1` and `max_concurrency=1` in Settings for this fixed backend.
+Set a VNC password in Settings when the proxy is outside the daemon container.
+This enables websockify on the container network during a run.
 Protect the browser route with the same authentication as the UI. The daemon's
 session middleware does not protect the separate websockify process.
 Do not publish websockify or raw VNC ports on the host.

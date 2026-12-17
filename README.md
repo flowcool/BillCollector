@@ -186,16 +186,13 @@ Steps to follow:
 
 ### Installing the Daemon
 
-This is the `flowcool` fork. Its images use `ghcr.io/flowcool/billcollector-playwright` and the fork assurance workflow. The upstream `v0.5` image described below does not include the fork adapter, monthly statements or retained runtime fixes. Use the [Infra runtime contract](doc/INFRA_RUNTIME_CONTRACT.md) for fork deployments.
+Use the [published daemon Compose quick start](doc/DAEMON_COMPOSE.md) to deploy
+the fork image on Linux amd64. For provider qualification and existing
+deployments, see the [Infra runtime contract](doc/INFRA_RUNTIME_CONTRACT.md).
 
-Now that we have done a good job installing all the prerequisites, we are focusing on installing the BillCollector daemon. There are two paths:
+Use the setup below to build the daemon from source.
 
-- **Run the published image** - pull the prebuilt image from the GitHub Container Registry; no git clone and no local build needed.
-- **Build from source** - clone the repository and build the image on the host (maintainer, NAS, and development setups).
-
-Both paths share the same host setup: the data folders the container writes to and the `apps/.env` configuration.
-
-#### Host setup (both paths)
+#### Host setup for a source build
 
 1. Create the data folders the container user (UID/GID 1000 by default, or your `APP_UID`/`APP_GID`) writes to - **before** the first `up`, because Docker would create a missing bind-mount folder root-owned, and the container could not write into it:
 
@@ -206,13 +203,10 @@ Both paths share the same host setup: the data folders the container writes to a
 
    (Use your own uid/gid if you override `APP_UID`/`APP_GID` in the root `.env`.) The folders are the compose bind targets: downloads, the SQLite database, runtime data, per-task browser profiles, and the [user recipe overlay](#web-service-config) (it may stay empty: it only holds recipes you add or update yourself).
 
-2. Create the app configuration the container reads read-only at `/apps/.env` (a missing file makes Docker create a *directory* instead, which breaks the mount). The build-from-source path copies the example from the checkout; the published-image path fetches it:
+2. Create the app configuration for the read-only mount at `/apps/.env`.
 
    ```bash
-   # build from source: from the checkout
    cp apps/.env.example apps/.env
-   # run the published image: without a checkout
-   curl -fsSL -o apps/.env https://raw.githubusercontent.com/s-t-e-f-a-n/BillCollector/main/apps/.env.example
    ```
 
    and set `BW_API_URL` to the HTTP URL of your local `bw serve` API (e.g., `http://<local-ip>:8087`; it must resolve only to loopback/private addresses, HTTPS is refused). See [Vaultwarden and Bitwarden](#vaultwarden-and-bitwarden).
@@ -232,78 +226,15 @@ Both paths share the same host setup: the data folders the container writes to a
    After changing the Compose setting, recreate the daemon with
    `docker compose up -d billcollector` and check the task schedules.
 
-#### Run the published image
-
-1. Pull the prebuilt image. The sample tag in the docs is updated with each release:
-
-   ```bash
-   docker pull ghcr.io/s-t-e-f-a-n/billcollector:v0.5
-   ```
-
-2. Save the compose file below as `docker-compose.yml` in the project folder. It is the reference service from the repository's `docker-compose.yml` without its `build:` section; the pinned Chromium seccomp profile it references is fetched from the repository too:
-
-   ```bash
-   mkdir -p docker
-   curl -fsSL -o docker/chromium-seccomp.json \
-     https://raw.githubusercontent.com/s-t-e-f-a-n/BillCollector/main/docker/chromium-seccomp.json
-   ```
-
-   ```yaml
-   services:
-     billcollector:
-       image: ghcr.io/s-t-e-f-a-n/billcollector:v0.5
-       container_name: billcollector
-       restart: unless-stopped
-       init: true
-       security_opt:
-         - seccomp=./docker/chromium-seccomp.json
-       command: ["python3", "-m", "billcollector", "serve"]
-       environment:
-         TZ: ${TZ:-UTC}
-         BC_UI_HOST: "0.0.0.0"
-         NTFY_HOST: ${NTFY_HOST:-https://ntfy.sh}
-         NTFY_TOKEN: ${NTFY_TOKEN:-}
-         BC_RECIPE_EXTRA_DIR: /apps/recipes
-       ports:
-         - "${BC_UI_PORT:-8766}:8000"
-         - "6080-6095:6080-6095"
-       volumes:
-         - ./apps/.env:/apps/.env:ro
-         - ./apps/Downloads:/apps/Downloads
-         - ./apps/db:/apps/db
-         - ./apps/data:/apps/data
-         - ./apps/browser/profiles:/apps/browser/profiles
-         - ./apps/recipes:/apps/recipes
-       extra_hosts:
-         - "host.docker.internal:host-gateway"
-       healthcheck:
-         test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/_alive', timeout=5)"]
-         interval: 30s
-         timeout: 10s
-         retries: 3
-         start_period: 30s
-   ```
-
-   (With a checkout of the repository you do not need this file: use the reference `docker-compose.yml` plus a small override that sets the `image:` and resets the `build:` section to null.)
-
-3. Start the daemon and check the health endpoint:
-
-   ```bash
-   docker compose up -d
-   curl --fail --silent --show-error http://127.0.0.1:8766/_alive
-   ```
-
-   The published image is built with the default container user (UID/GID 1000); give that identity ownership of the folders as in the host setup.
-
 #### Build from source
 
-1. Download this git repository to a folder in your local docker environment assuming a Linux bash terminal, e.g., `git clone https://github.com/s-t-e-f-a-n/BillCollector.git`.
+1. Download this git repository to a folder in your local docker environment assuming a Linux bash terminal, e.g., `git clone --branch playwright-next https://github.com/flowcool/BillCollector.git`.
 
 2. On your Linux console enter `docker compose up -d --build` which builds the docker image `billcollector:latest` from the root `Dockerfile` and starts the daemon (`python3 -m billcollector serve`). The image runs as a non-root user (UID/GID 1000, overridable at build time with the `APP_UID`/`APP_GID` build args).
 
    Python dependencies are validated during the image build. The final container does not include `pip` or `wheel`; update `apps/requirements.txt` and rebuild the image when changing dependencies. Local virtual environments keep their installers.
 
-#### First start (both paths)
+#### First start with the source-build stack
 
 1. Open the published UI port in your browser (default `http://<your-host>:8766/`). The first start shows a set-password form (or seeds the password from `BC_UI_PASSWORD` in `apps/.env`); afterwards you sign in with that password.
 
