@@ -107,8 +107,20 @@ to `docker build`.
 ## Synthetic integration check
 
 From the repository root on Linux amd64 with Docker Compose and sudo, run
-`bash tests/check_daemon_compose.sh`. The test uses an isolated private network,
-synthetic authentication and a mock vault status response. It checks startup,
-recreation, the recipe overlay, Chromium and WebSocket routing. It leaves the
-disposable state directory and removes its containers and network. It does not
-run a provider task or check archive delivery.
+`bash tests/check_daemon_compose.sh`. The test starts the pinned image with UID
+1003, GID 1000 and zero tasks. It checks recipe validation and saves in the
+empty overlay. It verifies the Chromium sandbox and checks that settings, the
+password hash and the recipe survive container recreation. It retains the
+synthetic state directory and removes its containers and network.
+
+- The vault transport checks the Host header against a mock `/status` endpoint.
+  Real `bw serve`, runner preflight, exact item search and TOTP are outside
+  this check.
+- The display helper starts noVNC directly. The test writes settings through
+  the database API. The task runner, scheduler, orchestrator and UI settings
+  form need separate checks.
+- A test Caddy proxy checks HTTPS authentication, the UI and the noVNC
+  WebSocket route through the RFB greeting. Validate your own proxy in your
+  deployment.
+- Provider tasks, folder delivery, the journal and Paperless need their own
+  proof. See the [runtime qualification contract](INFRA_RUNTIME_CONTRACT.md#qualification-and-declared-bypasses).
