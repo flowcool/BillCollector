@@ -14,10 +14,15 @@ updates:
     python-updates:
       patterns:
       - '*'
+      # Qualify the PDF identity parser separately before updating its pin.
+      exclude-patterns:
+      - pypdf
       applies-to: version-updates
     python-security:
       patterns:
       - '*'
+      exclude-patterns:
+      - pypdf
       applies-to: security-updates
   labels:
   - dependencies
