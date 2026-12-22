@@ -19,6 +19,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Refresh Noble login and passwd during image builds to resolve CVE-2026-150246.
+  Qualify pypdf updates separately to preserve the PDF identity contract.
+
 - Keep explicit missing recipe paths fail-closed. Skip invalid legacy services
   during startup recipe reconciliation and align the task-detail recipe label.
 
