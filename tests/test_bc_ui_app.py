@@ -16,8 +16,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps"))
 
 import socketio  # noqa: E402
 from nicegui import core as nicegui_core  # noqa: E402
+from starlette.middleware.sessions import SessionMiddleware  # noqa: E402
 
 from billcollector.ui import app as ui_app  # noqa: E402
+from billcollector.ui.auth import AuthRedirectMiddleware  # noqa: E402
 
 
 def _disconnect_first_receive(event_type):
@@ -50,26 +52,32 @@ def _socketio_http_scope():
 
 
 class SocketIoDisconnectToleranceTests(unittest.IsolatedAsyncioTestCase):
-    """A client that disconnects before its socket.io request is delivered
-    used to unwind the whole middleware stack with an unhandled
-    ``KeyError('REQUEST_METHOD')`` from engineio's ASGI driver (logged as
-    a 500 "Exception in ASGI application"). The wrapper in
-    ``billcollector/ui/app.py`` answers 499 instead."""
+    """Keep the mounted UI responsive to an early Socket.IO disconnect."""
 
-    async def test_unpatched_engineio_raises_on_the_disconnect_scope(self):
-        """Sanity: this input really is the upstream crash trigger (so the
-        wrapper is not masking nothing; when engineio fixes it, remove the
-        wrapper and this test)."""
+    async def test_unpatched_engineio_sends_no_response_on_disconnect(self):
+        """The auth middleware needs a response that Engine.IO omits."""
         server = socketio.AsyncServer(async_mode="asgi",
                                       start_service_task=False)
-        with self.assertRaises(KeyError) as ctx:
-            await server.handle_request(
-                _socketio_http_scope(),
-                _disconnect_first_receive("http.disconnect"),
-                _collecting_send([]))
-        self.assertEqual(ctx.exception.args, ("REQUEST_METHOD",))
+        events = []
+        await server.handle_request(
+            _socketio_http_scope(),
+            _disconnect_first_receive("http.disconnect"),
+            _collecting_send(events))
+        self.assertEqual(events, [])
 
-    async def test_patched_sio_answers_499_instead_of_raising(self):
+    async def test_patched_sio_passes_through_a_normal_request(self):
+        events = []
+        scope = dict(_socketio_http_scope(), method="OPTIONS")
+        await nicegui_core.sio.handle_request(
+            scope,
+            _disconnect_first_receive("http.request"),
+            _collecting_send(events))
+        self.assertEqual(events[0]["type"], "http.response.start")
+        self.assertEqual(events[0]["status"], 200)
+        self.assertEqual(events[1]["type"], "http.response.body")
+        self.assertEqual(events[1]["body"], b"OK")
+
+    async def test_patched_sio_answers_499_on_disconnect(self):
         events = []
         await nicegui_core.sio.handle_request(
             _socketio_http_scope(),
@@ -99,9 +107,13 @@ class SocketIoDisconnectToleranceTests(unittest.IsolatedAsyncioTestCase):
         scope = dict(_socketio_http_scope())
         scope["path"] = "/_nicegui_ws/socket.io/"
         scope["raw_path"] = b"/_nicegui_ws/socket.io/"
-        await nicegui_core.app(scope,
-                               _disconnect_first_receive("http.disconnect"),
-                               _collecting_send(events))
+        app = SessionMiddleware(
+            AuthRedirectMiddleware(nicegui_core.app, db=None),
+            secret_key="test-key",
+        )
+        await app(scope,
+                  _disconnect_first_receive("http.disconnect"),
+                  _collecting_send(events))
         self.assertTrue(events)
         self.assertEqual(events[0]["type"], "http.response.start")
         self.assertEqual(events[0]["status"], 499)
